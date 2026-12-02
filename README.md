@@ -18,7 +18,7 @@ proportion to their step size, and each load is classified.
 | Coffee machine | 1.0–2.2 kW for ≤ 2 min |
 | Washer-dryer | ≤ 2.6 kW while the washer-dryer runs; or 1.5–2.6 kW for 8–40 min outside mealtimes when the washer is offline |
 | Kettle | 2.2–3.8 kW for ≤ 6 min, not within 15 min of cooking |
-| Towel rail | 0.5–1.15 kW for 15–120 s (thermostat top-ups) |
+| Towel rail | 0.5–1.15 kW for 15 s – 10 min (thermostat top-ups; longer while warming up) |
 | Cooking | Anything else ≥ 0.5 kW (night: small unexplained loads are ignored) |
 | Off-peak 2–4.5 kW load starting 05:30–07:30 that runs 40+ min | Night load (heater/immersion by size) |
 

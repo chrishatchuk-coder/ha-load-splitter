@@ -125,3 +125,13 @@ def test_towel_rail_on_top_of_heater():
             eng.update(t, w); t += 5
     assert "towel_rail" in [e.kind for e in eng.events]
     assert eng.totals["immersion"] == 0
+
+
+def test_towel_rail_warming_up():
+    # 2 Dec 21:08: just switched back on, 0.61 kW for 123 s
+    t = datetime(2026, 12, 2, 21, 0, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    for w, secs in [(60, 300), (670, 125), (60, 300)]:
+        for _ in range(secs // 5):
+            eng.update(t, w); t += 5
+    assert [e.kind for e in eng.events] == ["towel_rail"]

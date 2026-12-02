@@ -351,8 +351,9 @@ class Engine:
         kw = f"+{d/1000:.2f} kW"
         if d < c.step_min_w:
             return "ignore", f"{kw} — too small"
-        if 500 <= d <= 1150 and 15 <= dur * 60 <= 120:
-            return "towel_rail", f"{kw} for {dur*60:.0f} s — thermostat top-up"
+        if 500 <= d <= 1150 and 15 <= dur * 60 <= 600:
+            t = f"{dur*60:.0f} s" if dur < 2 else f"{dur:.1f} min"
+            return "towel_rail", f"{kw} for {t} — thermostat top-up"
         if self.is_night(start) and d < 2000 and dur > 2:
             return "ignore", f"night, {kw} for {dur:.0f} min — small and unexplained"
         if dur * 60 < c.min_load_s:
