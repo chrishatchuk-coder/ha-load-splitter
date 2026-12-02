@@ -55,5 +55,8 @@ async def test_flow_setup_and_night_split(hass: HomeAssistant, freezer):
         "heater_w": 3200, "immersion_w": 2600, "heater_min_w": 2900, "step_min_w": 800, "shower_min_w": 6500})
     assert r["type"] == "create_entry"
     await hass.async_block_till_done()
-    # totals survive the reload
+    # totals and the recent-loads list survive the reload
     assert float(hass.states.get("sensor.load_splitter_storage_heater_energy").state) >= heater - 0.01
+    after = hass.states.get("sensor.load_splitter_last_load")
+    assert after.attributes["recent"] == last.attributes["recent"]
+    assert after.state == last.state

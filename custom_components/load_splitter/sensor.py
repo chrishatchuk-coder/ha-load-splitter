@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN
 from .engine import KINDS, LABELS
@@ -87,30 +88,43 @@ class PowerSensor(Base):
         return int(self.rt.engine.power_by_kind()[self.kind])
 
 
-class LastEventSensor(Base):
+class LastEventSensor(Base, RestoreEntity):
+    """Last finished load. Keeps the recent list across reloads and restarts."""
     _attr_icon = "mdi:flash-alert"
 
     def __init__(self, rt) -> None:
         super().__init__(rt, "last_event")
         self._attr_name = "Last load"
+        self._restored: list[dict] = []
+        self._restored_summary: str | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None:
+            self._restored = list(last.attributes.get("recent") or [])
+            self._restored_summary = last.attributes.get("summary")
+
+    def _new(self) -> list[dict]:
+        evs = [e.as_dict(self.rt.tz) for e in self.rt.engine.events if e.kind != "ignore"]
+        return list(reversed(evs))
+
+    def _recent(self) -> list[dict]:
+        return (self._new() + self._restored)[:20]
 
     @property
     def native_value(self) -> str | None:
-        ev = self._last()
-        return LABELS.get(ev.kind, ev.kind) if ev else None
-
-    def _last(self):
-        evs = [e for e in self.rt.engine.events if e.kind != "ignore"]
-        return evs[-1] if evs else None
+        r = self._recent()
+        return r[0]["label"] if r else None
 
     @property
     def extra_state_attributes(self) -> dict:
-        ev = self._last()
-        recent = [e.as_dict(self.rt.tz) for e in self.rt.engine.events if e.kind != "ignore"][-20:]
+        evs = [e for e in self.rt.engine.events if e.kind != "ignore"]
+        r = self._recent()
         return {
-            "summary": ev.summary(self.rt.tz) if ev else None,
-            "reason": ev.reason if ev else None,
-            "recent": list(reversed(recent)),
+            "summary": evs[-1].summary(self.rt.tz) if evs else self._restored_summary,
+            "reason": r[0]["reason"] if r else None,
+            "recent": r,
         }
 
 
