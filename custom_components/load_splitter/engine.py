@@ -53,6 +53,7 @@ class Config:
     median_window_s: float = 12.0     # removes single-sample glitches
     base_cap_w: float = 300.0         # background can never exceed this
     max_load_h: float = 8.0
+    min_load_s: float = 30.0          # shorter = meter glitch (SolaX spikes last ~20 s)
 
 
 @dataclass
@@ -333,12 +334,12 @@ class Engine:
         near_cooking = start - self._last_cooking < 900
         mealtime = 690 <= m < 840 or 990 <= m < 1230
         kw = f"+{d/1000:.2f} kW"
-        if d < c.step_min_w or dur * 60 < 20:
+        if d < c.step_min_w or dur * 60 < c.min_load_s:
             return "ignore", f"{kw}, {dur*60:.0f} s — too small or short"
         if d >= c.shower_min_w:
             return "shower", f"{kw} ≥ {c.shower_min_w/1000:.1f} kW"
         if 1000 <= d < 2200 and dur <= 2:
-            return "coffee", f"{kw} for ≤ 2 min"
+            return "coffee", f"{kw} for {dur*60:.0f} s"
         if (self.is_offpeak(start) and 2300 <= d < c.heater_min_w and dur <= 30
                 and not washer_seen):
             return "immersion", f"{kw} in off-peak hours — immersion cycling"
@@ -349,7 +350,8 @@ class Engine:
         if (not ctx.washer_available and 1500 <= d <= 2600 and 8 <= dur <= 40
                 and not mealtime and not near_cooking):
             return "washing", f"{kw} for {dur:.0f} min, washer offline, outside mealtimes"
-        return "cooking", f"{kw} for {dur:.0f} min, matched nothing else"
+        t = f"{dur*60:.0f} s" if dur < 2 else f"{dur:.0f} min"
+        return "cooking", f"{kw} for {t}, matched nothing else"
 
     # ---------- views ----------
     def power_by_kind(self) -> dict[str, float]:

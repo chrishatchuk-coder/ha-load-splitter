@@ -100,3 +100,12 @@ def test_short_lone_night_burst_is_immersion():
             eng.update(t, w); t += 5
     assert eng.totals["storage_heater"] == 0
     assert eng.totals["immersion"] > 0.05
+
+
+def test_meter_glitch_spike_ignored():
+    t = datetime(2026, 12, 2, 19, 20, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    for w, secs in [(60, 600), (1000, 20), (60, 600)]:
+        for _ in range(secs // 5):
+            eng.update(t, w); t += 5
+    assert all(v == 0 for v in eng.totals.values()), eng.totals
