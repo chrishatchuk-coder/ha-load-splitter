@@ -102,10 +102,26 @@ def test_short_lone_night_burst_is_immersion():
     assert eng.totals["immersion"] > 0.05
 
 
-def test_meter_glitch_spike_ignored():
+def test_towel_rail_pulses():
+    # 2 Dec 19:28: ~1 kW for ~20 s every ~10 min, confirmed as the towel rail
     t = datetime(2026, 12, 2, 19, 20, tzinfo=TZ).timestamp()
     eng = Engine(tz=TZ)
-    for w, secs in [(60, 600), (1000, 20), (60, 600)]:
+    for _ in range(3):
+        for w, secs in [(60, 580), (1000, 20)]:
+            for _ in range(secs // 5):
+                eng.update(t, w); t += 5
+    for _ in range(120):
+        eng.update(t, 60); t += 5
+    assert [e.kind for e in eng.events] == ["towel_rail"] * 3
+    assert eng.totals["towel_rail"] == pytest.approx(3 * 0.94 * 20 / 3600, rel=0.35)
+    assert sum(v for k, v in eng.totals.items() if k != "towel_rail") == 0
+
+
+def test_towel_rail_on_top_of_heater():
+    t = datetime(2026, 12, 3, 1, 0, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    for w, secs in [(20, 600), (3200, 1200), (4000, 20), (3200, 1200), (20, 300)]:
         for _ in range(secs // 5):
             eng.update(t, w); t += 5
-    assert all(v == 0 for v in eng.totals.values()), eng.totals
+    assert "towel_rail" in [e.kind for e in eng.events]
+    assert eng.totals["immersion"] == 0

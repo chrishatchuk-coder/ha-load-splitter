@@ -18,7 +18,8 @@ proportion to their step size, and each load is classified.
 | Coffee machine | 1.0–2.2 kW for ≤ 2 min |
 | Washer-dryer | ≤ 2.6 kW while the washer-dryer runs; or 1.5–2.6 kW for 8–40 min outside mealtimes when the washer is offline |
 | Kettle | 2.2–3.8 kW for ≤ 6 min, not within 15 min of cooking |
-| Cooking | Anything else ≥ 0.8 kW |
+| Towel rail | 0.5–1.15 kW for 15–120 s (thermostat top-ups) |
+| Cooking | Anything else ≥ 0.5 kW (night: small unexplained loads are ignored) |
 | Off-peak 2–4.5 kW load starting 05:30–07:30 that runs 40+ min | Night load (heater/immersion by size) |
 
 Thresholds are on the integration's **Configure** screen.
@@ -59,6 +60,7 @@ series:
   - { entity: sensor.load_splitter_kettle_power, name: Kettle, type: area, color: '#669bbc', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.load_splitter_washer_dryer_power, name: Washer, type: area, color: '#8e7dbe', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.load_splitter_coffee_machine_power, name: Coffee, type: area, color: '#6b4226', group_by: { func: avg, duration: 2min } }
+  - { entity: sensor.load_splitter_towel_rail_power, name: Towel rail, type: area, color: '#e07a5f', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.load_splitter_unclassified_power, name: Pending, type: area, color: '#999999', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.untracked_power, name: Measured, type: line, stack_group: raw, color: '#ffffff', stroke_width: 1, group_by: { func: avg, duration: 2min } }
 ```

@@ -25,6 +25,7 @@ KINDS = (
     "cooking",
     "coffee",
     "washing",
+    "towel_rail",
 )
 
 LABELS = {
@@ -35,6 +36,7 @@ LABELS = {
     "cooking": "Cooking",
     "coffee": "Coffee machine",
     "washing": "Washer-dryer",
+    "towel_rail": "Towel rail",
     "ignore": "Ignored",
 }
 
@@ -44,7 +46,7 @@ class Config:
     heater_w: float = 3200.0          # storage heater nominal
     immersion_w: float = 2600.0       # immersion nominal
     heater_min_w: float = 2950.0      # lone night step at/above this = heater
-    step_min_w: float = 800.0         # smaller changes are not loads
+    step_min_w: float = 500.0         # smaller changes are not loads
     shower_min_w: float = 6500.0
     night_start: int = 23 * 60        # minutes past midnight, local
     night_end: int = 5 * 60 + 30
@@ -217,6 +219,13 @@ class Engine:
                              f"{self.cfg.heater_min_w/1000:.2f} kW, ran 10+ min")
                 self.totals["storage_heater"] += ld.kwh
 
+        # small unexplained night loads: their switch-off was missed, so stop them
+        # taking a share of the heater's power
+        for ld in list(self.loads):
+            if (ld.kind is None and not ld.heater_candidate and ld.step_w < 2000
+                    and self.is_night(ld.start) and ts - ld.start > 300):
+                finished.append(self._end(ld, ts, ctx))
+
         # 6. safety: close anything open too long
         for ld in list(self.loads):
             if ts - ld.start > self.cfg.max_load_h * 3600:
@@ -256,6 +265,12 @@ class Engine:
 
     def _step_up(self, ts: float, d: float, ctx: Context) -> None:
         c = self.cfg
+        # An unclassified load under 30 s old that gets stepped over was the start of
+        # this step (or a blip just before it): fold it into one step from below.
+        young = [ld for ld in self.loads if ld.kind is None and ts - ld.start < 30]
+        for ld in young:
+            self.loads.remove(ld)
+            d += ld.nominal
         if self.is_night(ts) and d >= 2000:
             both = c.heater_w + 0.7 * c.immersion_w
             if d >= both and not self._heater_running():
@@ -334,7 +349,13 @@ class Engine:
         near_cooking = start - self._last_cooking < 900
         mealtime = 690 <= m < 840 or 990 <= m < 1230
         kw = f"+{d/1000:.2f} kW"
-        if d < c.step_min_w or dur * 60 < c.min_load_s:
+        if d < c.step_min_w:
+            return "ignore", f"{kw} — too small"
+        if 500 <= d <= 1150 and 15 <= dur * 60 <= 120:
+            return "towel_rail", f"{kw} for {dur*60:.0f} s — thermostat top-up"
+        if self.is_night(start) and d < 2000 and dur > 2:
+            return "ignore", f"night, {kw} for {dur:.0f} min — small and unexplained"
+        if dur * 60 < c.min_load_s:
             return "ignore", f"{kw}, {dur*60:.0f} s — too small or short"
         if d >= c.shower_min_w:
             return "shower", f"{kw} ≥ {c.shower_min_w/1000:.1f} kW"
