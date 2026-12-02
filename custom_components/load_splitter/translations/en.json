@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Load Splitter",
+        "description": "Pick the whole-house power sensor that excludes plug-metered loads and EV charging. The washer-dryer sensors are optional.",
+        "data": {
+          "power_entity": "Untracked power sensor",
+          "washer_running_entity": "Washer-dryer running (binary sensor)",
+          "washer_status_entity": "Washer-dryer status (to tell when it is offline)"
+        }
+      }
+    },
+    "abort": { "already_configured": "This power sensor is already being split." }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Thresholds",
+        "data": {
+          "heater_w": "Storage heater size",
+          "immersion_w": "Immersion size",
+          "heater_min_w": "Lone night step at or above this = storage heater",
+          "step_min_w": "Smallest step counted as a load",
+          "shower_min_w": "Smallest shower step"
+        }
+      }
+    }
+  }
+}

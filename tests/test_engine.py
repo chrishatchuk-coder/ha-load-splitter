@@ -1,0 +1,102 @@
+import sys
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components" / "load_splitter"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pytest  # noqa: E402
+from engine import Context, Engine  # noqa: E402
+from fixtures import DEC01, DEC01_START, DEC02, DEC02_START, TZ, samples  # noqa: E402
+
+
+def run(start, buckets, ctx=None):
+    eng = Engine(tz=TZ)
+    events = []
+    for ts, w in samples(start, buckets):
+        events += eng.update(ts, w, ctx)
+    return eng, events
+
+
+def night_totals(eng):
+    return eng.totals["storage_heater"], eng.totals["immersion"]
+
+
+def test_dec01_bad_night_now_splits_correctly():
+    # old automation booked heater 0.81 / immersion 7.75; true is about 7.7 / 1.5
+    eng, _ = run(DEC01_START, DEC01)
+    heater, imm = night_totals(eng)
+    assert 7.2 <= heater <= 8.3, heater
+    assert 1.0 <= imm <= 2.3, imm
+
+
+def test_dec02_good_night_matches_automation():
+    # fixed automation booked heater 7.95 / immersion 1.47
+    eng, _ = run(DEC02_START, DEC02)
+    heater, imm = night_totals(eng)
+    assert 7.4 <= heater <= 8.4, heater
+    assert 1.0 <= imm <= 2.2, imm
+
+
+def test_dec02_morning_showers_found():
+    eng, events = run(DEC02_START, DEC02)
+    showers = [e for e in events if e.kind == "shower"]
+    assert showers, [e.summary(TZ) for e in events]
+    assert eng.totals["shower"] > 0.8
+
+
+def test_glitch_before_load_does_not_poison_baseline():
+    # the 1 Dec failure: a 600 W blip just before the heater starts
+    t0 = datetime(2026, 12, 3, 0, 30, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    t = t0
+    for _ in range(120):                      # 10 min idle at ~15 W
+        eng.update(t, 15); t += 5
+    for _ in range(3):                        # 15 s blip
+        eng.update(t, 620); t += 5
+    for _ in range(12 * 120):                 # 2 h heater
+        eng.update(t, 3215); t += 5
+    for _ in range(60):
+        eng.update(t, 15); t += 5
+    assert eng.totals["storage_heater"] == pytest.approx(6.4, abs=0.15)
+    assert eng.totals["immersion"] == pytest.approx(0.0, abs=0.01)
+
+
+def test_stacked_immersion_and_drop_order():
+    t = datetime(2026, 12, 3, 1, 0, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    seq = [(15, 600), (3200, 1800), (5800, 600), (3200, 1800), (15, 300)]
+    for w, secs in seq:
+        for _ in range(secs // 5):
+            eng.update(t, w); t += 5
+    heater, imm = night_totals(eng)
+    assert heater == pytest.approx(3.2 * (1800 + 600 + 1800) / 3600, rel=0.05)
+    assert imm == pytest.approx(2.6 * 600 / 3600, rel=0.1)
+
+
+def test_daytime_kettle_and_washer():
+    t = datetime(2026, 12, 3, 10, 0, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    for w, secs, ctx in [(100, 600, None), (3000, 180, None), (100, 600, None),
+                         (2100, 900, Context(washer_running=True)), (100, 300, None)]:
+        for _ in range(secs // 5):
+            eng.update(t, w, ctx); t += 5
+    kinds = [e.kind for e in eng.events]
+    assert "kettle" in kinds and "washing" in kinds, kinds
+
+
+def test_explanations_present():
+    _, events = run(DEC01_START, DEC01)
+    for e in events:
+        if e.kind != "ignore":
+            assert e.reason
+
+
+def test_short_lone_night_burst_is_immersion():
+    t = datetime(2026, 12, 3, 4, 0, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    for w, secs in [(20, 600), (3400, 90), (20, 600)]:
+        for _ in range(secs // 5):
+            eng.update(t, w); t += 5
+    assert eng.totals["storage_heater"] == 0
+    assert eng.totals["immersion"] > 0.05

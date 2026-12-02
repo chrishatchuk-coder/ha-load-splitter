@@ -1,0 +1,13 @@
+{
+  "domain": "load_splitter",
+  "name": "Load Splitter",
+  "codeowners": [],
+  "config_flow": true,
+  "after_dependencies": ["logbook"],
+  "documentation": "https://github.com/chrishatchuk-coder/ha-load-splitter",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/chrishatchuk-coder/ha-load-splitter/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
