@@ -57,8 +57,8 @@ series:
   - { entity: sensor.load_splitter_shower_power, name: Shower, type: area, color: '#29335c', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.load_splitter_cooking_power, name: Cooking, type: area, color: '#a8c686', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.load_splitter_kettle_power, name: Kettle, type: area, color: '#669bbc', group_by: { func: avg, duration: 2min } }
-  - { entity: sensor.load_splitter_washing_power, name: Washer, type: area, color: '#8e7dbe', group_by: { func: avg, duration: 2min } }
-  - { entity: sensor.load_splitter_coffee_power, name: Coffee, type: area, color: '#6b4226', group_by: { func: avg, duration: 2min } }
+  - { entity: sensor.load_splitter_washer_dryer_power, name: Washer, type: area, color: '#8e7dbe', group_by: { func: avg, duration: 2min } }
+  - { entity: sensor.load_splitter_coffee_machine_power, name: Coffee, type: area, color: '#6b4226', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.load_splitter_unclassified_power, name: Pending, type: area, color: '#999999', group_by: { func: avg, duration: 2min } }
   - { entity: sensor.untracked_power, name: Measured, type: line, stack_group: raw, color: '#ffffff', stroke_width: 1, group_by: { func: avg, duration: 2min } }
 ```
