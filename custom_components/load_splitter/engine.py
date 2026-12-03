@@ -15,7 +15,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone, tzinfo
 from itertools import combinations
-from statistics import median
+from statistics import median, median_low
 
 KINDS = (
     "storage_heater",
@@ -129,6 +129,7 @@ class Engine:
         self.base = 0.0
         self._last_ts: float | None = None
         self._last_cooking = -1e12
+        self._mismatch_since: float | None = None
 
     # ---------- helpers ----------
     def _mins(self, ts: float) -> int:
@@ -172,7 +173,9 @@ class Engine:
         self._win.append((ts, p))
         while self._win and ts - self._win[0][0] > self.cfg.median_window_s:
             self._win.popleft()
-        self.level = median(v for _, v in self._win)
+        # median_low: with an even count, take a real reading rather than averaging
+        # the two either side of a step (which halves the step)
+        self.level = median_low(v for _, v in self._win)
         if self.settled is None:
             self.settled = self.level
 
@@ -226,6 +229,10 @@ class Engine:
                     and self.is_night(ld.start) and ts - ld.start > 300):
                 finished.append(self._end(ld, ts, ctx))
 
+        # running loads must add up to what is measured; if they claim clearly more
+        # for 45 s, a switch-off was missed: end the loads that best explain the gap
+        finished += self._reconcile(ts, ctx)
+
         # 6. safety: close anything open too long
         for ld in list(self.loads):
             if ts - ld.start > self.cfg.max_load_h * 3600:
@@ -236,6 +243,36 @@ class Engine:
             for ld in list(self.loads):
                 finished.append(self._end(ld, ts, ctx))
         return finished
+
+    def _reconcile(self, ts: float, ctx: Context) -> list[Event]:
+        if not self.loads:
+            self._mismatch_since = None
+            return []
+        excess = max(self.level - self.base, 0.0)
+        total = sum(ld.nominal for ld in self.loads)
+        gap = total - excess
+        if gap <= max(600.0, 0.25 * total):
+            self._mismatch_since = None
+            return []
+        if self._mismatch_since is None:
+            self._mismatch_since = ts
+            return []
+        if ts - self._mismatch_since < 45:
+            return []
+        self._mismatch_since = None
+        best = None
+        for r in range(1, min(len(self.loads), 4) + 1):
+            for combo in combinations(self.loads, r):
+                err = abs(sum(ld.nominal for ld in combo) - gap)
+                has_heater = any(ld.kind == "storage_heater" for ld in combo)
+                key = (round(err / 250), has_heater, -max(ld.start for ld in combo))
+                if best is None or key < best[0]:
+                    best = (key, combo)
+        out = [self._end(ld, ts, ctx, note="switch-off inferred from the totals")
+               for ld in best[1]]
+        if len(self.loads) == 1:
+            self.loads[0].nominal = max(self.level - self.base, 1.0)
+        return out
 
     # ---------- energy ----------
     def _allocate(self, dt: float) -> None:

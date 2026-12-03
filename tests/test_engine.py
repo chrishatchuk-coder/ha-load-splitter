@@ -135,3 +135,49 @@ def test_towel_rail_warming_up():
         for _ in range(secs // 5):
             eng.update(t, w); t += 5
     assert [e.kind for e in eng.events] == ["towel_rail"]
+
+
+def _feed(eng, seq):
+    for ts, w in seq:
+        eng.update(ts, w)
+
+
+def test_sparse_samples_across_a_drop_3dec():
+    # 3 Dec 00:59:14.8 -> 00:59:15.6: 5745 -> 3192 W with readings under a second apart.
+    # The old median averaged them and split the drop in two; the immersion was never closed.
+    t0 = datetime(2026, 12, 3, 0, 30, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    t = t0
+    seq = []
+    for _ in range(120):
+        seq.append((t, 60)); t += 5
+    for _ in range(12 * 13):                  # heater + immersion together
+        seq.append((t, 5745)); t += 5
+    seq += [(t - 0.2, 5745), (t + 0.6, 3192), (t + 4.8, 3193), (t + 14.9, 3183)]
+    t += 15
+    for _ in range(12 * 120):                 # heater alone for 2 h
+        seq.append((t, 3190)); t += 5
+    for _ in range(60):
+        seq.append((t, 60)); t += 5
+    _feed(eng, seq)
+    heater, imm = eng.totals["storage_heater"], eng.totals["immersion"]
+    assert heater == pytest.approx(3.13 * (13 + 120) / 60, rel=0.06), heater
+    assert imm == pytest.approx(2.55 * 13 / 60, rel=0.25), imm
+
+
+def test_missed_switch_off_is_reconciled():
+    t = datetime(2026, 12, 3, 1, 0, tzinfo=TZ).timestamp()
+    eng = Engine(tz=TZ)
+    # immersion drops away in a 2.5 s ramp of three readings (each step under the threshold)
+    seq = [(20, 600), (3200, 1200), (5800, 600)]
+    for w, secs in seq:
+        for _ in range(secs // 5):
+            eng.update(t, w); t += 5
+    for w in (5400, 5000, 4600, 4200, 3800, 3400):
+        eng.update(t, w); t += 15
+    for _ in range(12 * 60):
+        eng.update(t, 3200); t += 5
+    for _ in range(60):
+        eng.update(t, 20); t += 5
+    assert eng.totals["storage_heater"] == pytest.approx(3.2 * 5490 / 3600, rel=0.03), eng.totals
+    assert eng.totals["immersion"] < 0.6, eng.totals
